@@ -66,12 +66,12 @@ class TicketGeneratorTest {
     )
 
     @Test
-    fun signatureLineEscPosMatches58MmWidth() {
+    fun signatureLineEscPosMatches80MmWidth() {
         val text = String(TicketGenerator.generateDespachoEscPos(
-            record = despacho, paperWidth = PaperWidth.WIDTH_2_INCH
+            record = despacho, paperWidth = PaperWidth.WIDTH_3_INCH
         ), charset)
-        assertThat(text).contains("ENTREGO:\r\n${"_".repeat(28)}\r\n")
-        assertThat(text).contains("RECIBIO:\r\n${"_".repeat(28)}\r\n")
+        assertThat(text).contains("ENTREGO:\r\n${"_".repeat(38)}\r\n")
+        assertThat(text).contains("RECIBIO:\r\n${"_".repeat(38)}\r\n")
     }
 
     @Test

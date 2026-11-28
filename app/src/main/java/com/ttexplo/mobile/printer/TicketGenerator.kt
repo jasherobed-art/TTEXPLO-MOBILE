@@ -18,7 +18,6 @@ enum class PaperWidth(
     val inchesText: String,
     val displayLabel: String
 ) {
-    WIDTH_2_INCH(32, 384, "58mm", "2\"", "2 pulg.", "2 Pulgadas (58mm)"),
     WIDTH_3_INCH(42, 576, "80mm", "3\"", "3 pulg.", "3 Pulgadas (80mm)"),
     WIDTH_4_INCH(56, 832, "104mm", "4\"", "4 pulg.", "4 Pulgadas (104mm)");
 
@@ -27,7 +26,7 @@ enum class PaperWidth(
 
     companion object {
         fun fromNameOrDefault(name: String?): PaperWidth {
-            return entries.firstOrNull { it.name == name } ?: WIDTH_4_INCH
+            return entries.firstOrNull { it.name == name } ?: WIDTH_3_INCH
         }
     }
 }
@@ -278,7 +277,7 @@ object TicketGenerator {
     }
 
     /**
-     * Versión Zebra CPCL del listado detallado de códigos escaneados con AutoShrink para 58mm, 80mm y 104mm.
+     * Versión Zebra CPCL del listado detallado de códigos escaneados con AutoShrink para 80mm y 104mm.
      * Garantiza coordenadas Y estrictamente crecientes y sin recortes laterales.
      */
     private fun addCpclCodeDetails(
@@ -297,46 +296,53 @@ object TicketGenerator {
         y = addCpclInvertedBlock(lines, y, lineEnd, listOf(hdr to true))
         y += 6
 
+        // La fuente se ajusta a la cantidad de códigos y al ancho del papel:
+        // pocos códigos letra grande, muchos letra chica; si no cabe, se encoge.
+        val tierFont = when {
+            items.size > 60 -> CpclFont(fontNumber = 0, fontSize = 2, charWidthDots = 9, lineHeightDots = 30)
+            items.size > 30 -> CpclFont(fontNumber = 7, fontSize = 0, charWidthDots = 11, lineHeightDots = 40)
+            items.size <= 15 -> CpclFont(fontNumber = 5, fontSize = 0, charWidthDots = 14, lineHeightDots = 44)
+            else -> null
+        }
+        fun pickFont(text: String, maxWidthDots: Int): CpclFont =
+            tierFont?.takeIf { text.length * it.charWidthDots <= maxWidthDots }
+                ?: selectCpclFont(text, maxWidthDots, preferLarge = false)
+
         items.forEachIndexed { index, item ->
             val num = String.format("%02d", index + 1)
             val rawTime = item.timestamp.trim()
             val timeStr = (if (timeOnly) rawTime.substringAfterLast(' ') else rawTime).ifBlank { "S/H" }
             val desc = buildCodeDescription(item)
+            val codeLine = "[$num] ${item.code}"
 
             if (paperWidth == PaperWidth.WIDTH_4_INCH) {
-                lines.add("TEXT 7 0 10 $y [$num] ${item.code}")
-                lines.add("TEXT 7 0 570 $y $timeStr")
-                y += 40
+                val codeFont = pickFont(codeLine, lineEnd - 20)
+                val timeFont = pickFont(timeStr, lineEnd / 2)
+                lines.add("TEXT ${codeFont.fontNumber} ${codeFont.fontSize} 10 $y $codeLine")
+                val timeX = (lineEnd - timeStr.length * timeFont.charWidthDots).coerceAtLeast(400)
+                lines.add("TEXT ${timeFont.fontNumber} ${timeFont.fontSize} $timeX $y $timeStr")
+                y += maxOf(codeFont.lineHeightDots, timeFont.lineHeightDots)
 
-                val descFont = selectCpclFont(desc, lineEnd - 45, preferLarge = false)
+                val descFont = pickFont(desc, lineEnd - 45)
                 lines.add("TEXT ${descFont.fontNumber} ${descFont.fontSize} 45 $y $desc")
                 y += descFont.lineHeightDots + 4
             } else {
-                // La fuente se ajusta a la cantidad de códigos del vale:
-                // pocos códigos letra grande, muchos códigos letra chica.
-                val countFont = when {
-                    items.size > 60 -> CpclFont(fontNumber = 0, fontSize = 2, charWidthDots = 9, lineHeightDots = 30)
-                    items.size > 30 -> CpclFont(fontNumber = 7, fontSize = 0, charWidthDots = 11, lineHeightDots = 40)
-                    items.size <= 15 -> CpclFont(fontNumber = 5, fontSize = 0, charWidthDots = 14, lineHeightDots = 44)
-                    else -> null
-                }
-                val codeLine = "[$num] ${item.code}"
-                val codeFont = countFont ?: selectCpclFont(codeLine, lineEnd - 20, preferLarge = false)
+                val codeFont = pickFont(codeLine, lineEnd - 20)
                 lines.add("TEXT ${codeFont.fontNumber} ${codeFont.fontSize} 10 $y $codeLine")
                 y += codeFont.lineHeightDots
 
                 val combined = "$desc - $timeStr"
                 val usable = (lineEnd - 35).coerceAtLeast(180)
                 if (paperWidth == PaperWidth.WIDTH_3_INCH && combined.length * 9 <= usable) {
-                    val combinedFont = countFont ?: selectCpclFont(combined, usable, preferLarge = false)
+                    val combinedFont = pickFont(combined, usable)
                     lines.add("TEXT ${combinedFont.fontNumber} ${combinedFont.fontSize} 30 $y $combined")
                     y += combinedFont.lineHeightDots + 4
                 } else {
-                    val descFont = countFont ?: selectCpclFont(desc, usable, preferLarge = false)
+                    val descFont = pickFont(desc, usable)
                     lines.add("TEXT ${descFont.fontNumber} ${descFont.fontSize} 30 $y $desc")
                     y += descFont.lineHeightDots
                     val timeLine = "HORA: $timeStr"
-                    val timeFont = countFont ?: selectCpclFont(timeLine, usable, preferLarge = false)
+                    val timeFont = pickFont(timeLine, usable)
                     lines.add("TEXT ${timeFont.fontNumber} ${timeFont.fontSize} 30 $y $timeLine")
                     y += timeFont.lineHeightDots + 4
                 }

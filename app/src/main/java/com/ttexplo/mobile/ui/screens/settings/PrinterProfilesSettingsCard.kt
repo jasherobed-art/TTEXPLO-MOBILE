@@ -673,7 +673,7 @@ private fun PrinterProfileEditorDialog(
                     }
                 }
 
-                // Ancho de papel (58mm / 2", 80mm / 3", 104mm / 4")
+                // Ancho de papel (80mm / 3", 104mm / 4")
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "Ancho de papel (mm / pulgadas):",

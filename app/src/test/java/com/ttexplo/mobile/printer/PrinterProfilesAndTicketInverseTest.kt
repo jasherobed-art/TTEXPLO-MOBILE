@@ -259,7 +259,7 @@ class PrinterProfilesAndTicketInverseTest {
                 macAddress = "AA:BB:CC:DD:EE:02",
                 deviceName = "IMP001",
                 protocol = "ESCPOS",
-                paperWidth = PaperWidth.WIDTH_2_INCH,
+                paperWidth = PaperWidth.WIDTH_3_INCH,
                 isDefault = false
             )
         )
@@ -289,22 +289,22 @@ class PrinterProfilesAndTicketInverseTest {
         assertThat(migrated[0].paperWidth).isEqualTo(PaperWidth.WIDTH_4_INCH)
 
         val second = PrinterProfile(
-            id = "munbyn-58",
-            alias = "Munbyn 58mm",
+            id = "munbyn-80",
+            alias = "Munbyn 80mm",
             macAddress = "AA:11:22:33:44:55",
-            deviceName = "MTP-2",
+            deviceName = "MTP-3",
             protocol = "ESCPOS",
-            paperWidth = PaperWidth.WIDTH_2_INCH,
+            paperWidth = PaperWidth.WIDTH_3_INCH,
             isDefault = true
         )
         val afterAdd = settingsRepo.upsertPrinterProfile(second)
         assertThat(afterAdd).hasSize(2)
 
         val active = settingsRepo.getActivePrinterProfile()
-        assertThat(active?.id).isEqualTo("munbyn-58")
+        assertThat(active?.id).isEqualTo("munbyn-80")
         assertThat(settingsRepo.getPreferredPrinterMac()).isEqualTo("AA:11:22:33:44:55")
         assertThat(settingsRepo.getPrinterProtocol()).isEqualTo("ESCPOS")
-        assertThat(settingsRepo.getPaperWidth()).isEqualTo(PaperWidth.WIDTH_2_INCH)
+        assertThat(settingsRepo.getPaperWidth()).isEqualTo(PaperWidth.WIDTH_3_INCH)
 
         val firstId = afterAdd.first { it.macAddress == "11:22:33:44:55:66" }.id
         settingsRepo.setActivePrinterProfile(firstId)
@@ -314,9 +314,9 @@ class PrinterProfilesAndTicketInverseTest {
 
         val afterDelete = settingsRepo.deletePrinterProfile(firstId)
         assertThat(afterDelete).hasSize(1)
-        assertThat(afterDelete[0].id).isEqualTo("munbyn-58")
+        assertThat(afterDelete[0].id).isEqualTo("munbyn-80")
         assertThat(afterDelete[0].isDefault).isTrue()
-        assertThat(settingsRepo.getActivePrinterProfile()?.id).isEqualTo("munbyn-58")
+        assertThat(settingsRepo.getActivePrinterProfile()?.id).isEqualTo("munbyn-80")
     }
 
     private class InMemorySharedPreferences : SharedPreferences {
