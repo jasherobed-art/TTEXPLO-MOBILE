@@ -9,8 +9,8 @@ class VersionMetadataTest {
 
     @Test
     fun appVersionIsCurrent() {
-        assertThat(BuildConfig.VERSION_NAME).isEqualTo("2.14.6")
-        assertThat(BuildConfig.VERSION_CODE).isEqualTo(62)
+        assertThat(BuildConfig.VERSION_NAME).isEqualTo("2.14.7")
+        assertThat(BuildConfig.VERSION_CODE).isEqualTo(63)
     }
 
     @Test

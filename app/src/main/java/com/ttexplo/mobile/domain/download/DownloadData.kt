@@ -692,6 +692,7 @@ class DownloadData(
             } else {
                 if (presentacion.isBlank()) nombre else "$nombre · $presentacion"
             }
+            row.put("descripcion", descripcion)
             printCodigos.put(
                 JSONObject()
                     .put("codigo", code)

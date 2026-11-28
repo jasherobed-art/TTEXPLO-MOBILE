@@ -698,21 +698,22 @@ ${if (autoPrint) "<script>window.addEventListener('load',function(){window.print
             val codeText = if (esAccesorio) "$code × ${o.optInt("cantidad", 1)}" else code
             codes.append("<tr><td class=\"code\">").append(esc(codeText))
                 .append("</td><td class=\"cdesc\">").append(esc(o.optString("descripcion")))
-                .append("</td><td class=\"time\">").append(esc(o.optString("hora").take(10))).append("</td></tr>")
+                .append("</td><td class=\"time\">").append(esc(o.optString("hora"))).append("</td></tr>")
         }
         val codesHtml = if (nCodes == 0) {
             ""
         } else {
             """
   <h2>Códigos capturados ($nCodes)</h2>
-  <table class="codes-table"><thead><tr><th style="width:60mm">Código</th><th>Descripción</th><th style="width:20mm">Fecha</th></tr></thead><tbody>$codes</tbody></table>
+  <table class="codes-table"><thead><tr><th style="width:60mm">Código</th><th>Descripción</th><th style="width:28mm">Fecha y hora</th></tr></thead><tbody>$codes</tbody></table>
 """.trimIndent()
         }
 
+        val pages = if (nCodes == 0) 0 else (nCodes + 37) / 38
         val pagesLabel = when {
             nCodes == 0 -> "sin códigos"
-            nCodes <= 38 -> "1 página"
-            else -> "~${(nCodes + 37) / 38} páginas"
+            pages <= 1 -> "1 página"
+            else -> "~$pages páginas"
         }
 
         val firmasHtml = StringBuilder()
@@ -754,6 +755,12 @@ td.desc span{display:block;color:#444;font-size:8pt;margin-top:1px}
 .codes-table .code{font:7.2pt/1.15 "Courier New",monospace;word-break:break-all}
 .codes-table .cdesc{font-size:8pt}
 .codes-table .time{font:7pt/1.2 "Courier New",monospace;color:#444;white-space:nowrap}
+.code-grid{width:100%;border-collapse:collapse;table-layout:fixed}
+.code-grid td{border-bottom:.3pt solid #ddd;padding:1.2mm 1.6mm;font-size:7.2pt;vertical-align:top}
+.code-grid .cg-head td{background:#eee;border:1px solid #999;padding:2px 4px;font-size:8pt;break-after:avoid}
+.code-grid .cg-head span{color:#555;font-size:7pt;margin-left:6px}
+.code-grid .cg-code{font:7pt/1.15 "Courier New",monospace;word-break:break-all}
+.code-grid .cg-date{font:6.8pt/1.1 "Courier New",monospace;color:#555;margin-left:3px;white-space:nowrap}
 .tot{display:flex;gap:8px;margin:10px 0}
 .tot div{flex:1;border:1px solid #999;padding:5px 6px;text-align:center}
 .tot span{display:block;font-size:7.5pt;color:#555;text-transform:uppercase}
