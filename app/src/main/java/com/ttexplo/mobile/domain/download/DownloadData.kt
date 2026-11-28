@@ -942,22 +942,6 @@ class DownloadData(
             null -> null
         }
 
-    /** Reimprime en la impresora térmica el ticket original guardado en la terminal. */
-    suspend fun printTicket(key: String): ValePrintHelper.PrintOutcome? {
-        val parts = key.split(':', limit = 2)
-        if (parts.size != 2) return null
-        val raw = parts[1]
-        val source = loadTicket(parts[0], raw.toLongOrNull() ?: 0L, raw) ?: return null
-        return when (source) {
-            is TicketSource.Entrada -> ValePrintHelper.printEntrada(context, source.record)
-            is TicketSource.Despacho -> ValePrintHelper.printDespacho(context, source.record)
-            is TicketSource.Devolucion -> ValePrintHelper.printDevolucion(context, source.record)
-            is TicketSource.Accesorios -> ValePrintHelper.printAccesorios(context, source.record)
-            is TicketSource.Conteo -> ValePrintHelper.printBoxCount(context, source.vale)
-        }
-    }
-
-
     suspend fun allJson(): String {
         val root = JSONObject()
         root.put("generado", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(java.util.Date()))
