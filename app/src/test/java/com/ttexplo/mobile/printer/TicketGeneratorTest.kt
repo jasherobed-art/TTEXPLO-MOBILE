@@ -172,7 +172,6 @@ class TicketGeneratorTest {
         val tickets = listOf(
             Triple("despacho esc", String(TicketGenerator.generateDespachoEscPos(despacho, terminalId = id), charset), "VALE: REF"),
             Triple("despacho plain", String(TicketGenerator.generateDespachoPlain(despacho, terminalId = id), charset), "VALE: REF"),
-            Triple("despacho cpcl", String(TicketGenerator.generateDespachoCpcl(despacho, terminalId = id), charset), "VALE: REF"),
             Triple("entrada esc", String(TicketGenerator.generateEntradaEscPos(entrada, terminalId = id), charset), "PROVEEDOR:"),
             Triple("entrada plain", String(TicketGenerator.generateEntradaPlain(entrada, terminalId = id), charset), "PROVEEDOR:"),
             Triple("entrada cpcl", String(TicketGenerator.generateEntradaCpcl(entrada, terminalId = id), charset), "PROVEEDOR:"),
@@ -192,6 +191,12 @@ class TicketGeneratorTest {
             assertWithMessage(name).that(text.indexOf("TERMINAL:")).isEqualTo(text.lastIndexOf("TERMINAL:"))
             assertWithMessage(name).that(text.indexOf("TERMINAL:")).isLessThan(text.indexOf(marker))
         }
+
+        // El CPCL de despacho lleva la terminal en el pie del ticket.
+        val cpclDespacho = String(TicketGenerator.generateDespachoCpcl(despacho, terminalId = id), charset)
+        assertThat(cpclDespacho).contains("TERMINAL: $id")
+        assertThat(cpclDespacho.indexOf("TERMINAL:")).isEqualTo(cpclDespacho.lastIndexOf("TERMINAL:"))
+        assertThat(cpclDespacho.indexOf("TERMINAL:")).isGreaterThan(cpclDespacho.indexOf("LISTADO DE CODIGOS"))
     }
 
     @Test
@@ -310,9 +315,9 @@ class TicketGeneratorTest {
         assertThat(cpclText).contains("VALE DE DESPACHO")
         assertThat(cpclText).contains("LISTADO DE CODIGOS (2):")
         assertThat(cpclText).contains("272120826024843282112233445566")
-        assertThat(cpclText).contains("2026-11-17 00:49:13")
+        assertThat(cpclText).contains("00:49:13")
         assertThat(cpclText).contains("337130626009586009641005228514")
-        assertThat(cpclText).contains("2026-11-17 00:49:15")
+        assertThat(cpclText).contains("00:49:15")
         assertThat(cpclText).contains("PRINT")
 
         // Verify non-overlapping Y values in CPCL

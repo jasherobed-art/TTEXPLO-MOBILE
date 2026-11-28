@@ -154,7 +154,9 @@ class PrinterProfilesAndTicketInverseTest {
 
                 val inverseLines = cpcl.lines().filter { it.startsWith("INVERSE-LINE ") }
                 assertThat(inverseLines).isNotEmpty()
-                val parts = inverseLines.first().split(" ")
+                // La primera banda a todo lo ancho es la del bloque TOTAL.
+                val parts = inverseLines.map { it.split(" ") }
+                    .first { it.size == 6 && it[1].toInt() == 10 }
                 assertThat(parts.size).isEqualTo(6)
                 val x1 = parts[1].toInt()
                 val y1 = parts[2].toInt()
@@ -188,10 +190,10 @@ class PrinterProfilesAndTicketInverseTest {
             for (text in despachoOutputs) {
                 assertThat(text).contains("LISTADO DE CODIGOS (3):")
                 assertThat(text).contains("[01] 337130626009586009641005228514")
-                assertThat(text).contains("2026-11-22 10:00:00")
+                assertThat(text).contains("10:00:00")
                 assertThat(text).contains("EMULEX 1 (1\" X 8\")")
                 assertThat(text).contains("[02] 272120826024843282")
-                assertThat(text).contains("2026-11-22 10:01:00")
+                assertThat(text).contains("10:01:00")
                 assertThat(text).contains("AUSTINITE 15 (SACO)")
             }
 

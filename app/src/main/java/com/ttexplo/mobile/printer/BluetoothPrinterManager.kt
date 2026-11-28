@@ -165,19 +165,14 @@ class BluetoothPrinterManager(private val context: Context) {
         }
 
         try {
+            // La TSC descarta el trabajo si el primer paquete se pierde al conectar:
+            // deja estabilizar el enlace RFCOMM antes de enviar.
+            Thread.sleep(400)
             val outputStream = socket.outputStream
-            // Enviar por bloques: los tickets largos desbordan el búfer de algunas impresoras.
-            val chunk = 2048
-            var offset = 0
-            while (offset < data.size) {
-                val size = minOf(chunk, data.size - offset)
-                outputStream.write(data, offset, size)
-                outputStream.flush()
-                offset += size
-                if (offset < data.size) Thread.sleep(30)
-            }
-            // Dar tiempo a que la impresora consuma el final antes de cerrar el socket.
-            Thread.sleep((250L + data.size / 1024L * 20L).coerceAtMost(5000L))
+            outputStream.write(data)
+            outputStream.flush()
+            // Espera a que el stack Bluetooth drene el buffer antes de cerrar.
+            Thread.sleep(1500)
             Result.success(Unit)
         } catch (e: Exception) {
             val devName = try { device.name ?: deviceAddress } catch (_: Exception) { deviceAddress }

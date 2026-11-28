@@ -91,15 +91,15 @@ object TicketGenerator {
     fun selectCpclFont(text: String, maxWidthDots: Int, preferLarge: Boolean = false): CpclFont {
         val len = text.length.coerceAtLeast(1)
         if (preferLarge && len * 16 <= maxWidthDots) {
-            return CpclFont(fontNumber = 4, fontSize = 0, charWidthDots = 16, lineHeightDots = 42)
+            return CpclFont(fontNumber = 4, fontSize = 0, charWidthDots = 16, lineHeightDots = 54)
         }
         if (len * 14 <= maxWidthDots) {
-            return CpclFont(fontNumber = 5, fontSize = 0, charWidthDots = 14, lineHeightDots = 32)
+            return CpclFont(fontNumber = 5, fontSize = 0, charWidthDots = 14, lineHeightDots = 44)
         }
         if (len * 11 <= maxWidthDots) {
-            return CpclFont(fontNumber = 7, fontSize = 0, charWidthDots = 11, lineHeightDots = 26)
+            return CpclFont(fontNumber = 7, fontSize = 0, charWidthDots = 11, lineHeightDots = 40)
         }
-        return CpclFont(fontNumber = 0, fontSize = 2, charWidthDots = 9, lineHeightDots = 22)
+        return CpclFont(fontNumber = 0, fontSize = 2, charWidthDots = 9, lineHeightDots = 30)
     }
 
     /**
@@ -153,9 +153,9 @@ object TicketGenerator {
                 selectCpclFont(clean, usableWidth, preferLarge = false)
             } else {
                 if (clean.length * 11 <= usableWidth) {
-                    CpclFont(fontNumber = 7, fontSize = 0, charWidthDots = 11, lineHeightDots = 26)
+                    CpclFont(fontNumber = 7, fontSize = 0, charWidthDots = 11, lineHeightDots = 40)
                 } else {
-                    CpclFont(fontNumber = 0, fontSize = 2, charWidthDots = 9, lineHeightDots = 22)
+                    CpclFont(fontNumber = 0, fontSize = 2, charWidthDots = 9, lineHeightDots = 30)
                 }
             }
             lines.add("TEXT ${font.fontNumber} ${font.fontSize} 18 $y $clean")
@@ -166,6 +166,33 @@ object TicketGenerator {
         // INVERSE-LINE invierte (XOR negro/blanco) el rectángulo exacto que cubre las líneas de texto
         lines.add("INVERSE-LINE 10 $boxTopY $lineEnd $boxTopY $boxHeight")
         return boxTopY + boxHeight + 10
+    }
+
+    /**
+     * Renglón compacto del resumen de materiales: descripción a la izquierda y
+     * cantidad en una banda negra con letras blancas a la derecha.
+     */
+    private fun addCpclMaterialLine(
+        lines: MutableList<String>,
+        y: Int,
+        lineEnd: Int,
+        description: String,
+        quantity: Int
+    ): Int {
+        val qty = "CANTIDAD: $quantity"
+        val qtyFont = selectCpclFont(qty, 150, preferLarge = false)
+        val qtyWidth = qty.length * qtyFont.charWidthDots + 16
+        val qtyX = (lineEnd - qtyWidth).coerceAtLeast(250)
+        val descMaxWidth = (qtyX - 18).coerceAtLeast(100)
+        var desc = "- ${stripAccents(description)}"
+        val descFont = selectCpclFont(desc, descMaxWidth, preferLarge = false)
+        val maxChars = (descMaxWidth / descFont.charWidthDots).coerceAtLeast(8)
+        if (desc.length > maxChars) desc = desc.take(maxChars - 2) + ".."
+        lines.add("TEXT ${descFont.fontNumber} ${descFont.fontSize} 10 $y $desc")
+        lines.add("TEXT ${qtyFont.fontNumber} ${qtyFont.fontSize} $qtyX $y $qty")
+        val bodyHeight = maxOf(descFont.lineHeightDots, qtyFont.lineHeightDots) + 6
+        lines.add("INVERSE-LINE $qtyX $y $lineEnd $y $bodyHeight")
+        return bodyHeight
     }
 
     private fun breakdownLine(items: List<ScannedCodeRecord>, lineWidth: Int): String {
@@ -182,7 +209,7 @@ object TicketGenerator {
     private fun buildCodeDescription(item: ScannedCodeRecord): String {
         val name = stripAccents(item.productName.ifBlank { "Material ID ${item.code.take(3)}" })
         val pres = stripAccents(item.presentation.ifBlank { "Pieza" })
-        return "$name ($pres)"
+        return if (pres.equals("Pieza", ignoreCase = true)) name else "$name ($pres)"
     }
 
     /**
@@ -260,49 +287,56 @@ object TicketGenerator {
         lineEnd: Int,
         paperWidth: PaperWidth,
         sectionTitle: String,
-        items: List<ScannedCodeRecord>
+        items: List<ScannedCodeRecord>,
+        timeOnly: Boolean = false
     ): Int {
         var y = startY
         lines.add("LINE 10 $y $lineEnd $y 1")
         y += 16
         val hdr = "$sectionTitle (${items.size}):"
-        val hdrFont = selectCpclFont(hdr, lineEnd - 20, preferLarge = false)
-        lines.add("TEXT ${hdrFont.fontNumber} ${hdrFont.fontSize} 10 $y $hdr")
-        y += hdrFont.lineHeightDots
-        lines.add("LINE 10 $y $lineEnd $y 1")
-        y += 14
+        y = addCpclInvertedBlock(lines, y, lineEnd, listOf(hdr to true))
+        y += 6
 
         items.forEachIndexed { index, item ->
             val num = String.format("%02d", index + 1)
-            val timeStr = item.timestamp.trim().ifBlank { "S/H" }
+            val rawTime = item.timestamp.trim()
+            val timeStr = (if (timeOnly) rawTime.substringAfterLast(' ') else rawTime).ifBlank { "S/H" }
             val desc = buildCodeDescription(item)
 
             if (paperWidth == PaperWidth.WIDTH_4_INCH) {
                 lines.add("TEXT 7 0 10 $y [$num] ${item.code}")
                 lines.add("TEXT 7 0 570 $y $timeStr")
-                y += 24
+                y += 40
 
                 val descFont = selectCpclFont(desc, lineEnd - 45, preferLarge = false)
                 lines.add("TEXT ${descFont.fontNumber} ${descFont.fontSize} 45 $y $desc")
                 y += descFont.lineHeightDots + 4
             } else {
+                // La fuente se ajusta a la cantidad de códigos del vale:
+                // pocos códigos letra grande, muchos códigos letra chica.
+                val countFont = when {
+                    items.size > 60 -> CpclFont(fontNumber = 0, fontSize = 2, charWidthDots = 9, lineHeightDots = 30)
+                    items.size > 30 -> CpclFont(fontNumber = 7, fontSize = 0, charWidthDots = 11, lineHeightDots = 40)
+                    items.size <= 15 -> CpclFont(fontNumber = 5, fontSize = 0, charWidthDots = 14, lineHeightDots = 44)
+                    else -> null
+                }
                 val codeLine = "[$num] ${item.code}"
-                val codeFont = selectCpclFont(codeLine, lineEnd - 20, preferLarge = false)
+                val codeFont = countFont ?: selectCpclFont(codeLine, lineEnd - 20, preferLarge = false)
                 lines.add("TEXT ${codeFont.fontNumber} ${codeFont.fontSize} 10 $y $codeLine")
                 y += codeFont.lineHeightDots
 
                 val combined = "$desc - $timeStr"
                 val usable = (lineEnd - 35).coerceAtLeast(180)
                 if (paperWidth == PaperWidth.WIDTH_3_INCH && combined.length * 9 <= usable) {
-                    val combinedFont = selectCpclFont(combined, usable, preferLarge = false)
+                    val combinedFont = countFont ?: selectCpclFont(combined, usable, preferLarge = false)
                     lines.add("TEXT ${combinedFont.fontNumber} ${combinedFont.fontSize} 30 $y $combined")
                     y += combinedFont.lineHeightDots + 4
                 } else {
-                    val descFont = selectCpclFont(desc, usable, preferLarge = false)
+                    val descFont = countFont ?: selectCpclFont(desc, usable, preferLarge = false)
                     lines.add("TEXT ${descFont.fontNumber} ${descFont.fontSize} 30 $y $desc")
                     y += descFont.lineHeightDots
                     val timeLine = "HORA: $timeStr"
-                    val timeFont = selectCpclFont(timeLine, usable, preferLarge = false)
+                    val timeFont = countFont ?: selectCpclFont(timeLine, usable, preferLarge = false)
                     lines.add("TEXT ${timeFont.fontNumber} ${timeFont.fontSize} 30 $y $timeLine")
                     y += timeFont.lineHeightDots + 4
                 }
@@ -513,11 +547,13 @@ object TicketGenerator {
         includeCodeDetails: Boolean = true,
         terminalId: String = ""
     ): ByteArray {
-        val totalItems = despacho.items.size
-        val grouped = despacho.items.groupBy {
+        // El ticket va en orden de escaneo: [01] es el primer código.
+        val orderedItems = despacho.items.sortedBy { it.timestamp }
+        val totalItems = orderedItems.size
+        val grouped = orderedItems.groupBy {
             val name = it.productName.ifEmpty { "Material ID ${it.code.take(3)}" }
             val pres = it.presentation.ifEmpty { "Pieza" }
-            "$name ($pres)"
+            if (pres.equals("Pieza", ignoreCase = true)) name else "$name ($pres)"
         }
 
         val pageWidth = paperWidth.cpclDots
@@ -532,6 +568,14 @@ object TicketGenerator {
         lines.add("TEXT ${mineFont.fontNumber} ${mineFont.fontSize} 0 $y $cleanMine")
         y += mineFont.lineHeightDots
 
+        val titleFont = selectCpclFont("VALE DE DESPACHO", lineEnd - 20, preferLarge = false)
+        lines.add("TEXT ${titleFont.fontNumber} ${titleFont.fontSize} 0 $y VALE DE DESPACHO")
+        y += titleFont.lineHeightDots + 2
+
+        val ref = if (despacho.vale.startsWith("REF", ignoreCase = true)) despacho.vale else "REF${despacho.vale}"
+        lines.add("TEXT 5 0 0 $y $ref")
+        y += 46
+
         if (permitNumber.isNotBlank()) {
             val permitText = "PERMISO GENERAL: ${stripAccents(permitNumber)}"
             val permitFont = selectCpclFont(permitText, lineEnd - 20, preferLarge = false)
@@ -544,62 +588,44 @@ object TicketGenerator {
             lines.add("TEXT ${noteFont.fontNumber} ${noteFont.fontSize} 0 $y $noteText")
             y += noteFont.lineHeightDots
         }
-        val titleFont = selectCpclFont("VALE DE DESPACHO", lineEnd - 20, preferLarge = false)
-        lines.add("TEXT ${titleFont.fontNumber} ${titleFont.fontSize} 0 $y VALE DE DESPACHO")
-        y += titleFont.lineHeightDots + 2
 
         lines.add("LEFT")
         lines.add("LINE 10 $y $lineEnd $y 2")
         y += 16
 
-        terminalLabel(terminalId)?.let {
-            val f = selectCpclFont(it, lineEnd - 20, preferLarge = false)
-            lines.add("TEXT ${f.fontNumber} ${f.fontSize} 10 $y $it")
-            y += f.lineHeightDots
-        }
-
-        val ref = if (despacho.vale.startsWith("REF", ignoreCase = true)) despacho.vale else "REF${despacho.vale}"
-        lines.add("TEXT 7 0 10 $y VALE: $ref")
-        y += 26
-        lines.add("TEXT 7 0 10 $y EMPRESA: ${stripAccents(despacho.empresa)}")
-        y += 26
-        lines.add("TEXT 7 0 10 $y LUGAR: ${stripAccents(despacho.lugar)}")
-        y += 26
-        lines.add("TEXT 7 0 10 $y TRANSPORTE: ${stripAccents(despacho.transportista)}")
-        y += 26
-        lines.add("TEXT 7 0 10 $y TURNO: ${despacho.turno}  VOLADURA: ${despacho.voladura}")
-        y += 26
-
-        val firstTimestamp = despacho.items.firstOrNull()?.timestamp ?: ""
+        val firstTimestamp = orderedItems.firstOrNull()?.timestamp ?: ""
         if (firstTimestamp.isNotEmpty()) {
             lines.add("TEXT 7 0 10 $y FECHA: $firstTimestamp")
-            y += 26
+            y += 40
         }
+        lines.add("TEXT 7 0 10 $y EMPRESA: ${stripAccents(despacho.empresa)}")
+        y += 40
+        lines.add("TEXT 7 0 10 $y LUGAR: ${stripAccents(despacho.lugar)}")
+        y += 40
+        lines.add("TEXT 7 0 10 $y TRANSPORTE: ${stripAccents(despacho.transportista)}")
+        y += 40
+        lines.add("TEXT 7 0 10 $y TURNO: ${despacho.turno}  VOLADURA: ${despacho.voladura}")
+        y += 40
 
         lines.add("LINE 10 $y $lineEnd $y 1")
         y += 16
 
         lines.add("TEXT 5 0 10 $y RESUMEN DE MATERIALES:")
-        y += 28
+        y += 44
 
         for ((productDesc, items) in grouped) {
-            val count = items.size
-            val cleanDesc = "- ${stripAccents(productDesc)}"
-            val descFont = selectCpclFont(cleanDesc, lineEnd - 20, preferLarge = false)
-            lines.add("TEXT ${descFont.fontNumber} ${descFont.fontSize} 10 $y $cleanDesc")
-            y += descFont.lineHeightDots
-            lines.add("TEXT 7 0 30 $y CANTIDAD: $count")
-            y += 26
+            y += addCpclMaterialLine(lines, y, lineEnd, productDesc, items.size)
         }
 
-        if (includeCodeDetails && despacho.items.isNotEmpty()) {
+        if (includeCodeDetails && orderedItems.isNotEmpty()) {
             y = addCpclCodeDetails(
                 lines = lines,
                 startY = y,
                 lineEnd = lineEnd,
                 paperWidth = paperWidth,
                 sectionTitle = "LISTADO DE CODIGOS",
-                items = despacho.items
+                items = orderedItems,
+                timeOnly = true
             )
         }
 
@@ -611,7 +637,7 @@ object TicketGenerator {
             "TOTAL DE MATERIALES: $totalItems PIEZAS" to true
         )
         if (includeBreakdown) {
-            invertedLines.add(breakdownLine(despacho.items, paperWidth.lineLength) to false)
+            invertedLines.add(breakdownLine(orderedItems, paperWidth.lineLength) to false)
         }
         y = addCpclInvertedBlock(lines, y, lineEnd, invertedLines)
 
@@ -631,6 +657,13 @@ object TicketGenerator {
             lines.add("LINE 10 $y $lineEnd $y 1")
             y += 20
         }
+
+        lines.add("CENTER")
+        val footer = "T&T Explo Mobile" + if (terminalId.isNotBlank()) "  -  TERMINAL: $terminalId" else ""
+        val footerFont = selectCpclFont(footer, lineEnd - 20, preferLarge = false)
+        lines.add("TEXT ${footerFont.fontNumber} ${footerFont.fontSize} 0 $y $footer")
+        y += footerFont.lineHeightDots
+        lines.add("LEFT")
 
         val totalHeight = y + 40 + BOTTOM_MARGIN_CPCL_DOTS
         val sb = StringBuilder()
@@ -873,22 +906,22 @@ object TicketGenerator {
 
         val acc = if (accesorios.vale.startsWith("ACC", ignoreCase = true)) accesorios.vale else "ACC${accesorios.vale}"
         lines.add("TEXT 7 0 10 $y VALE: $acc")
-        y += 26
+        y += 40
         lines.add("TEXT 7 0 10 $y EMPRESA: ${stripAccents(accesorios.empresa)}")
-        y += 26
+        y += 40
         lines.add("TEXT 7 0 10 $y LUGAR: ${stripAccents(accesorios.lugar)}")
-        y += 26
+        y += 40
         lines.add("TEXT 7 0 10 $y TURNO: ${accesorios.turno}  VOLADURA: ${accesorios.voladura}")
-        y += 26
+        y += 40
         lines.add("TEXT 7 0 10 $y ENTREGO: ${stripAccents(accesorios.entrego)}")
-        y += 26
+        y += 40
         lines.add("TEXT 7 0 10 $y RECIBIO: ${stripAccents(accesorios.recibio)}")
-        y += 26
+        y += 40
 
         val firstTs = accesorios.items.firstOrNull()?.timestamp ?: ""
         if (firstTs.isNotBlank()) {
             lines.add("TEXT 7 0 10 $y FECHA: $firstTs")
-            y += 26
+            y += 40
         }
 
         lines.add("LINE 10 $y $lineEnd $y 1")
@@ -915,7 +948,7 @@ object TicketGenerator {
                     if (ts.isNotBlank()) {
                         lines.add("TEXT 7 0 570 $y $ts")
                     }
-                    y += 28
+                    y += 44
                 } else {
                     val codeFont = selectCpclFont(codeText, lineEnd - 20, preferLarge = false)
                     lines.add("TEXT ${codeFont.fontNumber} ${codeFont.fontSize} 10 $y $codeText")
@@ -1173,31 +1206,26 @@ object TicketGenerator {
             y += f.lineHeightDots
         }
         lines.add("TEXT 7 0 10 $y PROVEEDOR: ${stripAccents(record.proveedor)}")
-        y += 26
+        y += 40
         lines.add("TEXT 7 0 10 $y POLVORIN: ${stripAccents(record.polvorin)}")
-        y += 26
+        y += 40
         lines.add("TEXT 7 0 10 $y FACTURA: ${stripAccents(record.factura)}")
-        y += 26
+        y += 40
         val ts = record.items.firstOrNull()?.timestamp ?: DateTimeUtils.currentTimestamp()
         lines.add("TEXT 7 0 10 $y FECHA: $ts")
-        y += 26
+        y += 40
         lines.add("LINE 10 $y $lineEnd $y 1")
         y += 16
 
         lines.add("TEXT 5 0 10 $y RESUMEN DE MATERIALES:")
-        y += 28
+        y += 44
         val grouped = record.items.groupBy {
             val name = it.productName.ifEmpty { "Material ID ${it.code.take(3)}" }
             val pres = it.presentation.ifEmpty { "Pieza" }
             "$name ($pres)"
         }
         for ((desc, items) in grouped) {
-            val cleanDesc = "- ${stripAccents(desc)}"
-            val df = selectCpclFont(cleanDesc, lineEnd - 20, preferLarge = false)
-            lines.add("TEXT ${df.fontNumber} ${df.fontSize} 10 $y $cleanDesc")
-            y += df.lineHeightDots
-            lines.add("TEXT 7 0 30 $y CANTIDAD: ${items.size}")
-            y += 26
+            y += addCpclMaterialLine(lines, y, lineEnd, desc, items.size)
         }
 
         if (includeCodeDetails && record.items.isNotEmpty()) {
@@ -1440,29 +1468,24 @@ object TicketGenerator {
             y += f.lineHeightDots
         }
         lines.add("TEXT 7 0 10 $y ENTREGA: ${stripAccents(record.empleadoEntrega)}")
-        y += 26
+        y += 40
         lines.add("TEXT 7 0 10 $y RECIBE: ${stripAccents(record.empleadoRecibe)}")
-        y += 26
+        y += 40
         val ts = record.items.firstOrNull()?.timestamp ?: DateTimeUtils.currentTimestamp()
         lines.add("TEXT 7 0 10 $y FECHA: $ts")
-        y += 26
+        y += 40
         lines.add("LINE 10 $y $lineEnd $y 1")
         y += 16
 
         lines.add("TEXT 5 0 10 $y MATERIALES DEVUELTOS:")
-        y += 28
+        y += 44
         val grouped = record.items.groupBy {
             val name = it.productName.ifEmpty { "Material ID ${it.code.take(3)}" }
             val pres = it.presentation.ifEmpty { "Pieza" }
             "$name ($pres)"
         }
         for ((desc, items) in grouped) {
-            val cleanDesc = "- ${stripAccents(desc)}"
-            val df = selectCpclFont(cleanDesc, lineEnd - 20, preferLarge = false)
-            lines.add("TEXT ${df.fontNumber} ${df.fontSize} 10 $y $cleanDesc")
-            y += df.lineHeightDots
-            lines.add("TEXT 7 0 30 $y CANTIDAD: ${items.size}")
-            y += 26
+            y += addCpclMaterialLine(lines, y, lineEnd, desc, items.size)
         }
 
         if (includeCodeDetails && record.items.isNotEmpty()) {
@@ -1600,13 +1623,13 @@ object TicketGenerator {
         lines.add("LINE 10 $y $lineEnd $y 3")
         y += 20
         lines.add("TEXT 7 0 10 $y ESTADO: CONEXION BLUETOOTH OK")
-        y += 30
+        y += 40
         lines.add("TEXT 7 0 10 $y PROTOCOLO: ZEBRA CPCL INDUSTRIAL")
-        y += 30
+        y += 40
         lines.add("TEXT 7 0 10 $y ANCHO: ${paperWidth.displayLabel}")
-        y += 30
+        y += 40
         lines.add("TEXT 7 0 10 $y FECHA/HORA: ${DateTimeUtils.currentTimestamp()}")
-        y += 30
+        y += 40
         lines.add("LINE 10 $y $lineEnd $y 1")
         y += 14
         y = addCpclInvertedBlock(
@@ -1619,7 +1642,7 @@ object TicketGenerator {
             )
         )
         lines.add("TEXT 7 0 10 $y COMUNICACION INSTANTANEA OK")
-        y += 30
+        y += 40
         lines.add("TEXT 7 0 10 $y T&T EXPLO MOBILE - Control en Sitio")
         y += 35
         lines.add("LINE 10 $y $lineEnd $y 3")
@@ -1724,7 +1747,7 @@ object TicketGenerator {
         lines.add("TEXT ${titleFont.fontNumber} ${titleFont.fontSize} 0 $y CONTEO EN CAJA")
         y += titleFont.lineHeightDots
         lines.add("TEXT 7 0 10 $y FOLIO: ${vale.folio}")
-        y += 26
+        y += 40
         lines.add("LEFT")
         lines.add("LINE 10 $y $lineEnd $y 2")
         y += 16
@@ -1735,7 +1758,7 @@ object TicketGenerator {
             y += f.lineHeightDots
         }
         lines.add("TEXT 7 0 10 $y CAJAS: ${vale.items.size}")
-        y += 26
+        y += 40
         lines.add("LINE 10 $y $lineEnd $y 1")
         y += 16
         vale.items.forEachIndexed { idx, item ->

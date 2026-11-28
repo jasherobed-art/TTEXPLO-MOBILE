@@ -16,6 +16,8 @@ import com.ttexplo.mobile.domain.model.EntradaRecord
  */
 object ValePrintHelper {
 
+    private const val MAX_CODES_PER_TICKET = 200
+
     data class PrintOutcome(
         val success: Boolean,
         val message: String,
@@ -42,8 +44,15 @@ object ValePrintHelper {
     suspend fun printDespacho(
         context: Context,
         record: DespachoRecord,
-        profile: PrinterProfile? = null
+        profile: PrinterProfile? = null,
+        partLabel: String = ""
     ): PrintOutcome {
+        if (record.items.size > MAX_CODES_PER_TICKET) {
+            return PrintOutcome(
+                false,
+                "El vale tiene ${record.items.size} códigos. Usa la impresión A4 para auditoría; el ticket térmico se limita a 200 códigos."
+            )
+        }
         val settingsRepo = SettingsRepository(context)
         val printerManager = BluetoothPrinterManager(context)
         val resolved = resolveProfileAndTarget(context, profile)
@@ -58,7 +67,7 @@ object ValePrintHelper {
                 paperWidth = paperWidth,
                 mineName = settingsRepo.getMineName(),
                 permitNumber = settingsRepo.getPermitNumber(),
-                headerNote = settingsRepo.getTicketHeader(),
+                headerNote = settingsRepo.getTicketHeader() + partLabel,
                 includeSignatures = settingsRepo.getPrintSignatures(),
                 includeBreakdown = settingsRepo.getPrintBreakdown(),
                 includeCodeDetails = settingsRepo.getPrintCodeDetails()
@@ -69,7 +78,7 @@ object ValePrintHelper {
                 paperWidth = paperWidth,
                 mineName = settingsRepo.getMineName(),
                 permitNumber = settingsRepo.getPermitNumber(),
-                headerNote = settingsRepo.getTicketHeader(),
+                headerNote = settingsRepo.getTicketHeader() + partLabel,
                 includeSignatures = settingsRepo.getPrintSignatures(),
                 includeBreakdown = settingsRepo.getPrintBreakdown(),
                 includeCodeDetails = settingsRepo.getPrintCodeDetails()
@@ -80,7 +89,7 @@ object ValePrintHelper {
                 paperWidth = paperWidth,
                 mineName = settingsRepo.getMineName(),
                 permitNumber = settingsRepo.getPermitNumber(),
-                headerNote = settingsRepo.getTicketHeader(),
+                headerNote = settingsRepo.getTicketHeader() + partLabel,
                 includeSignatures = settingsRepo.getPrintSignatures(),
                 includeBreakdown = settingsRepo.getPrintBreakdown(),
                 includeCodeDetails = settingsRepo.getPrintCodeDetails()
